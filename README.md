@@ -10,12 +10,16 @@
 dsh-codex-prompt 给这件事另一种做法：把 `openai/codex` 最新系统提示词冻结，剔除宿主专有引用后以最高优先级注入为第一段，可按模型开关。
 **默认净化版逐字节稳定、永不重复、压缩后前缀仍一致；关掉净化可还原 18,161 字节完整原文。装完即用：名字含 gpt 的模型自动启用，去重、净化与环境映射默认开，非 GPT 模型默认不注入。**
 
+![工作原理示例图](assets/how-it-works.svg)
+
 ```text
 # 主 agent 请求里的 system 字段（实测开头）
 You are Codex, an agent based on GPT-6. You and the user share a workspace, ...
 ```
 
-> 提示词取自 `openai/codex` `rust-v0.180.0` 的 `gpt-6.3-astra` 指令模板（完整快照 18,161 字节，加载时校验 SHA-256）。默认 `compat.stripCodexRefs: true` 注入静态净化版（11,863 字节）；`bridge` 段只说明 DSH 的真实环境，不篡改文本。
+> 提示词取自 `openai/codex` `rust-v0.180.0` 的官方 `instructions_template`；默认 `compat.stripCodexRefs: true` 注入静态净化版（`gpt-6.3-astra` 为 11,982 字节），关闭净化可还原完整原文（18,161 字节）。`bridge` 段只说明 DSH 的真实环境，不篡改文本。
+
+**按模型分模板**：内置 6 份官方 `gpt-6` 以上模板，精确匹配 8 个官方 slug（`gpt-6.3-astra`、`gpt-6.2-sol` / `gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6-astra` / `gpt-6.1-terra`、`gpt-6-sol`、`gpt-6-luna`），provider/model 优先；其余模型回退到 `gpt-6.3-astra`。同一模型每次请求文本逐字节恒定，切模型才换模板。
 
 ## 安装
 
@@ -37,7 +41,7 @@ npm pack
 npx @deepseek-ai/dsh plugin --profile web add ./dsh-codex-prompt-1.0.0.tgz
 ```
 
-包内只带运行所需文件（`lib/`、`prompts/`、`cordis.patch.yml`、README、LICENSE）。
+包内只带运行所需文件（`lib/`、`prompts/`、`assets/`、`cordis.patch.yml`、README、LICENSE）。
 
 </details>
 
@@ -80,7 +84,8 @@ npx @deepseek-ai/dsh plugin --profile web add .
 
 | 能力 | 一句话 | 怎么做的 |
 |---|---|---|
-| 原文保真 | Codex 快照静态冻结后进 `system` 第一段 | 完整快照 18,141 字符 / 18,161 字节，加载期校验 SHA-256；默认净化版 11,863 字节，`stripCodexRefs: false` 可还原完整原文；`interpolate: false` 保留 `{{plugin_id}}` 字面量；段定义冻结 |
+| 原文保真 | Codex 快照静态冻结后进 `system` 第一段 | 完整快照 18,141 字符 / 18,161 字节，加载期校验 SHA-256；默认净化版 11,982 字节，`stripCodexRefs: false` 可还原完整原文；`interpolate: false` 保留 `{{plugin_id}}` 字面量；段定义冻结 |
+| 按模型分模板 | 只覆盖官方 `gpt-6+`，其余统一回退 | 内置 6 份官方模板、精确匹配 8 个 slug，provider/model 优先；同一模型前缀逐字节恒定，切模型才换模板 |
 | 最高优先级 | 压过竞争插件而不报错 | 归一化对方 `complete` 段（含冻结定义）、同名 shadow、前缀抢占段与后置瀑布监听，不触发 `multiple complete prompt sections` |
 | 双模式 | 默认兼容，也可切覆盖 | `compat`：Codex 第一，只裁别人的重复角色/纪律段；`override`：用原生 `complete: true` 只发 Codex 单段 |
 | 模型级开关 | 按模型启用 / 禁用 | 默认自动启用名字含 gpt 的模型（`autoGpt: true`）；`models` 有序 glob 规则优先于它，非 GPT 模型默认不注入 |
@@ -107,7 +112,7 @@ npx @deepseek-ai/dsh plugin --profile web add .
 |---|---|---|
 | 默认兼容 | 不配（`mode: compat`） | Codex 净化版第一段；13 条 `FLASH OPERATING RULES` 被裁；`tools:sdk` / `tools:hybrid` / `plan-mode:protocol` 保留；`run_code` / `fl_bash` 照常工作 |
 | 想保留 13 条规则 | `compat.keep: ["deployment:persona-suffix"]` | 保留 `FLASH OPERATING RULES`，其余兼容裁剪照旧 |
-| 纯 PTC 去噪 | `compat.stripCodexRefs: true`（默认） | Codex 段缩到 11,863 字节，宿主专有引用清除；`tools:sdk` 与声明的工具不动 |
+| 纯 PTC 去噪 | `compat.stripCodexRefs: true`（默认） | Codex 段缩到 11,982 字节，宿主专有引用清除；`tools:sdk` 与声明的工具不动 |
 | 想保留完整原文 | `compat.stripCodexRefs: false` | Codex 段恢复 18,161 字节完整快照，其余兼容裁剪照旧 |
 | 只要 Codex 单段 | `mode: override` | 覆盖所有预设；PTC 行为规则与 SDK 说明全部失效；`fl_bash` 工具本身仍可用 |
 | 不要环境桥接 | `bridge: false` | Codex 段后不再追加环境映射，其余不变 |
@@ -158,18 +163,21 @@ dsh-codex-prompt/
 ├── lib/
 │   ├── index.js            # 插件入口：注册 section、校验配置、挂 guard
 │   ├── config.js           # 配置归一化与严格校验
-│   ├── prompt.js           # 读取 Codex 快照并校验 SHA-256
-│   ├── strip.js            # stripCodexRefs：生成静态净化版 Codex 文本
+│   ├── prompt.js           # 加载 6 份 Codex 模板、精确 slug 映射与 SHA-256 校验
+│   ├── strip.js            # 通用语义锚点净化，生成静态净化版文本
 │   ├── bridge.js           # 静态 DSH 环境映射（零工具名）
 │   └── guard.js            # L1/L2/L3 优先级、去重、裁剪与恢复
 ├── prompts/
-│   ├── codex-system-prompt.md  # 18,161 字节原文快照
+│   ├── codex-system-prompt.md  # gpt-6.3-astra 完整原文快照（18,161 字节）
+│   ├── templates/              # 其余 5 份 gpt-6+ 官方模板
 │   └── PROVENANCE.md           # 来源、哈希、更新步骤
 ├── tests/
-│   ├── plugin.test.js      # 30 项离线单测
+│   ├── plugin.test.js      # 39 项离线单测
 │   └── fake-dsh.js         # 测试用最小 DSH 宿主
+├── assets/
+│   └── how-it-works.svg    # 工作原理示例图
 ├── cordis.patch.yml        # dsh.bundle.patch：把插件行插入 profile
-├── README.md / README.zh.md
+├── README.md
 └── LICENSE
 ```
 
@@ -177,9 +185,7 @@ dsh-codex-prompt/
 
 | 文档 | 内容 |
 |---|---|
-| [README.zh.md](README.zh.md) | 中文详细说明：默认名单、工作原理、排障、已知边界 |
 | [prompts/PROVENANCE.md](prompts/PROVENANCE.md) | Codex 快照来源、SHA-256、更新步骤 |
-| [PLAN.md](PLAN.md) | 多轮挑刺评审与修复记录 |
 | [CONTEXT.md](CONTEXT.md) | 术语表与 `stripCodexRefs` / `bridge` 决策 |
 
 ## DSH 版本兼容与边界
@@ -187,13 +193,14 @@ dsh-codex-prompt/
 `package.json` 声明 `engines.dsh: >=0.3.0-0 <0.5.0-0`，并在 **0.3.0-rc.4** 上实测通过（Linux + Node 24，含 `dsh-flash-presets` 的 `fl_bash` 预设）。
 
 - **工具 schema 不由本插件提供**：DSH 每次请求单独下发 `tools` 字段，工具 schema 始终是 DSH 的。默认开启 `stripCodexRefs` 时，通道、`functions.*`、skills/plugins 章节、`ImageGen` 等宿主专有块直接从快照中去除；设 `stripCodexRefs: false` 保留完整原文，此时这些文字仍在，由 `bridge` 提示忽略未声明引用。
-- **`stripCodexRefs` 是静态净化（默认开启）**：整节删 `# Using skills`、`# Plugins and Apps`，整段删双通道段与 `functions.*` 段，句级删通道机制句与 `ImageGen` 句，不放宽任何工具行为；净化结果为 11,863 字节 / 93 行，关闭后恢复完整 18,161 字节快照。
-- **`bridge` 是静态英文映射**（1,572 字节，`interpolate: false`）：不出现死工具名或可选工具名，只认 DSH 真实概念（声明工具、PTC 顶层 `run_code` 与 `tools:sdk` 的 `tools.*`、`<available_skills>`、普通文本更新、已声明的提问能力、压缩摘要）。
+- **`stripCodexRefs` 是静态净化（默认开启）**：整节删 `# Using skills`、`# Plugins and Apps`，整段删双通道段与 `functions.*` 段，句级删通道机制句与 `ImageGen` 句，`functions.exec` 中性替换为声明的 shell 工具以保留并行纪律，不放宽任何工具行为；净化结果为 11,982 字节 / 97 行，关闭后恢复完整 18,161 字节快照。
+- **`bridge` 是静态英文映射**（1,621 字节，`interpolate: false`）：不出现死工具名或可选工具名，只认 DSH 真实概念（声明工具、纯 PTC 顶层 `run_code` 与 hybrid 声明入口、`tools:sdk` 的 `tools.*`、`<available_skills>`、普通文本更新、已声明的提问能力、压缩摘要）。
 - **L2 依赖内部字段**：`systemPrompt.layers` / `chainLayers`（DSH 0.3–0.4）；未来变更时输出一次告警并降级。
 - **未测路由**：只实测了 `dsh-llm-deepseek` 的 `/anthropic` 序列化；pi-ai 的 `anthropic-messages` 未验证。
 - **`override` 只接管 system sections**：其他插件写入 `contexts` 的 user 上下文块仍会照常发送。
 - **辅助 LLM 调用不受影响**：会话标题等独立调用有自己的 system prompt，不属于主 agent 装配。
 - **模型开关关闭时**：本插件不注入 Codex、不归一化竞争段；若多个其他插件同时注册 `complete` 段，DSH 原生仍会报错。
+- **并发装配**：若其他插件在 `assemble` 外层插入 `await` 并同时并发发起多次装配，归一化窗口可能与并发装配交错；建议避免这种包装组合。
 - **`fl_bash` 平台限制**：`fl_bash` 工具本体仅 Windows x64 可用；Linux / macOS 上自动跳过加载，但 compat 去重与 bridge 仍生效。
 
 ## 排障
@@ -205,13 +212,13 @@ dsh-codex-prompt/
 | 依旧出现 `multiple complete prompt sections` | 本插件被 `enabled: false` 或模型开关禁用，或对方冻结了 `registration` 对象；禁用冲突插件，或打开对应模型开关 |
 | `run_code` 的 PTC 说明缺失 | 在 `compat.drop` 中误删了 `tools:sdk` / `tools:hybrid`；把它们加入 `compat.keep` |
 | 提示词仍然偏长 | 在 `compat.drop` 追加其他重复段名、设 `dropToolDiscipline: true`、`bridge: false`，或切 `mode: override` |
-| 想要完整 Codex 原文 | 设 `compat.stripCodexRefs: false`（默认 `true` 注入 11,863 字节净化版） |
+| 想要完整 Codex 原文 | 设 `compat.stripCodexRefs: false`（默认 `true` 注入 11,982 字节净化版） |
 | 配置改完看不出效果 | Cordis 配置校验失败只打 stderr（`did not activate`）并以 exit 0 继续；先看 stderr 是否有 `ValidationError`，再用 `--dump-config-schema` 确认本插件 entry 为 `status: "schema"` |
 
 ## 开发
 
 ```sh
-npm test        # 30 项离线单元测试
+npm test        # 39 项离线单元测试
 npm run check   # 语法检查（lib/ 下全部模块）
 ```
 
@@ -220,6 +227,16 @@ npm run check   # 语法检查（lib/ 下全部模块）
 ```sh
 dsh --profile web --dump-config-schema   # 本插件 entry 应为 status: "schema"，0 diagnostics
 ```
+
+真实运行检查：主 agent 请求的 `system` 字段必须以 `prompts/codex-system-prompt.md` 的净化版（默认）或完整原文（`stripCodexRefs: false`）逐字节开头；已有历史 system 段时 DSH 会在 Codex 之前追加自己的 supersession 通知块，Codex 文本块本身不变。
+
+## 卸载
+
+```sh
+dsh plugin --profile web remove dsh-codex-prompt
+```
+
+卸载时 Cordis effect 自动移除 section、监听器与 `assemble` 包装，无残留。
 
 ## License
 

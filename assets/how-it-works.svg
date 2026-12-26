@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1243 684" width="1243" height="684" role="img" aria-label="dsh-codex-prompt 工作原理示例图：模型模板路由、多来源 system 段竞争、L1/L2/L3 三层护栏与最终逐字节稳定的 system 段">
+  <rect width="1243" height="684" fill="#161616"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <!-- header -->
+    <text x="60" y="58" fill="#f5f5f5" font-size="28" font-weight="600">工作原理</text>
+    <text x="60" y="88" fill="#9a9a9a" font-size="14">dsh-codex-prompt · system 段归一化流程 · model: gpt-6.2-sol · mode: compat</text>
+    <g transform="translate(1092, 34)">
+      <rect x="0" y="0" width="32" height="19" rx="5" fill="#133122"/>
+      <text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">ok</text>
+    </g>
+    <text x="1134" y="48" fill="#b8b8b8" font-size="13">逐字节稳定</text>
+
+    <!-- step 0: model routing -->
+    <rect x="60" y="112" width="1123" height="82" rx="10" fill="#1b1b1b" stroke="#333333" stroke-width="1.2"/>
+    <text x="82" y="140" fill="#8a8a8a" font-size="12">STEP 0 · 按模型选模板</text>
+
+    <rect x="82" y="152" width="178" height="28" rx="6" fill="#242528" stroke="#3a3b40"/>
+    <text x="171" y="170" text-anchor="middle" fill="#e8e8e8" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">modelSelection</text>
+
+    <path d="M270 166 H302 M296 161 L302 166 L296 171" fill="none" stroke="#6a6a6a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect x="312" y="152" width="164" height="28" rx="6" fill="#133122" stroke="#24523b"/>
+    <text x="394" y="170" text-anchor="middle" fill="#8ef0bb" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">gpt-6.2-sol</text>
+
+    <path d="M486 166 H518 M512 161 L518 166 L512 171" fill="none" stroke="#6a6a6a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="530" y="170" fill="#c8c8c8" font-size="13">精确命中 8 个 gpt-6+ slug · 6 份官方模板 · SHA-256 校验（其余回退 gpt-6.3-astra）</text>
+
+    <path d="M1052 166 H1084 M1078 161 L1084 166 L1078 171" fill="none" stroke="#6a6a6a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="1094" y="152" width="70" height="28" rx="6" fill="#242528" stroke="#3a3b40"/>
+    <text x="1129" y="170" text-anchor="middle" fill="#5ce09b" font-size="12" font-weight="600">autoGpt</text>
+
+    <!-- step 1: before assembly (left) -->
+    <rect x="60" y="218" width="340" height="368" rx="10" fill="#1b1b1b" stroke="#333333" stroke-width="1.2"/>
+    <text x="80" y="248" fill="#f0f0f0" font-size="16" font-weight="600">装配前 · 多来源竞争段</text>
+    <text x="80" y="268" fill="#8a8a8a" font-size="12">多个插件同时向 system 注册段</text>
+
+    <g transform="translate(76, 284)">
+      <rect x="0" y="0" width="308" height="54" rx="8" fill="#222326" stroke="#333438"/>
+      <text x="14" y="22" fill="#f2f2f2" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">codex:system-prompt</text>
+      <g transform="translate(238, 9)"><rect width="32" height="19" rx="5" fill="#133122"/><text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">ok</text></g>
+      <text x="14" y="41" fill="#8a8a8a" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">order = MIN_SAFE_INTEGER · 本插件</text>
+    </g>
+    <g transform="translate(76, 346)">
+      <rect x="0" y="0" width="308" height="54" rx="8" fill="#222326" stroke="#333438"/>
+      <text x="14" y="22" fill="#f2f2f2" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">harness:identity</text>
+      <g transform="translate(238, 9)"><rect width="32" height="19" rx="5" fill="#3b231c"/><text x="16" y="13.5" text-anchor="middle" fill="#f0a184" font-size="11" font-weight="600">drop</text></g>
+      <text x="14" y="41" fill="#8a8a8a" font-size="12">DSH 内置 · complete 竞争段</text>
+    </g>
+    <g transform="translate(76, 408)">
+      <rect x="0" y="0" width="308" height="54" rx="8" fill="#222326" stroke="#333438"/>
+      <text x="14" y="22" fill="#f2f2f2" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">deployment:persona-prefix</text>
+      <g transform="translate(238, 9)"><rect width="32" height="19" rx="5" fill="#3b231c"/><text x="16" y="13.5" text-anchor="middle" fill="#f0a184" font-size="11" font-weight="600">drop</text></g>
+      <text x="14" y="41" fill="#8a8a8a" font-size="12">dsh-persona · 角色重复</text>
+    </g>
+    <g transform="translate(76, 470)">
+      <rect x="0" y="0" width="308" height="54" rx="8" fill="#222326" stroke="#333438"/>
+      <text x="14" y="22" fill="#f2f2f2" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">deployment:persona-suffix</text>
+      <g transform="translate(238, 9)"><rect width="32" height="19" rx="5" fill="#3b231c"/><text x="16" y="13.5" text-anchor="middle" fill="#f0a184" font-size="11" font-weight="600">drop</text></g>
+      <text x="14" y="41" fill="#8a8a8a" font-size="12">dsh-flash-presets · 13 条规则</text>
+    </g>
+    <g transform="translate(76, 532)">
+      <rect x="0" y="0" width="308" height="42" rx="8" fill="#222326" stroke="#333438"/>
+      <text x="14" y="19" fill="#f2f2f2" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">tools:sdk / tools:hybrid</text>
+      <g transform="translate(238, 11)"><rect width="32" height="19" rx="5" fill="#133122"/><text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">keep</text></g>
+    </g>
+
+    <!-- arrow left -> middle -->
+    <path d="M406 402 H424 M418 397 L424 402 L418 407" fill="none" stroke="#6a6a6a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- middle: three guards -->
+    <rect x="430" y="218" width="240" height="368" rx="10" fill="#1b1b1b" stroke="#333333" stroke-width="1.2"/>
+    <text x="450" y="248" fill="#f0f0f0" font-size="16" font-weight="600">三层护栏</text>
+    <text x="450" y="268" fill="#8a8a8a" font-size="12">冻结 · 归一化 · 后置兜底</text>
+
+    <g transform="translate(446, 286)">
+      <rect x="0" y="0" width="208" height="80" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="12" width="26" height="19" rx="5" fill="#1d3448"/>
+      <text x="25" y="25.5" text-anchor="middle" fill="#7ec8f5" font-size="11" font-weight="600">L1</text>
+      <text x="46" y="26" fill="#f2f2f2" font-size="13" font-weight="600">冻结唯一段</text>
+      <text x="12" y="50" fill="#b0b0b0" font-size="12">canonical · interpolate: false</text>
+      <text x="12" y="68" fill="#8a8a8a" font-size="12">不进裁剪名单，永不被覆盖</text>
+    </g>
+    <g transform="translate(446, 380)">
+      <rect x="0" y="0" width="208" height="86" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="12" width="26" height="19" rx="5" fill="#1d3448"/>
+      <text x="25" y="25.5" text-anchor="middle" fill="#7ec8f5" font-size="11" font-weight="600">L2</text>
+      <text x="46" y="26" fill="#f2f2f2" font-size="13" font-weight="600">归一化竞争段</text>
+      <text x="12" y="50" fill="#b0b0b0" font-size="12">包装 assemble，临时替换</text>
+      <text x="12" y="68" fill="#8a8a8a" font-size="12">definition 引用，幂等还原</text>
+    </g>
+    <g transform="translate(446, 480)">
+      <rect x="0" y="0" width="208" height="86" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="12" width="26" height="19" rx="5" fill="#1d3448"/>
+      <text x="25" y="25.5" text-anchor="middle" fill="#7ec8f5" font-size="11" font-weight="600">L3</text>
+      <text x="46" y="26" fill="#f2f2f2" font-size="13" font-weight="600">瀑布兜底</text>
+      <text x="12" y="50" fill="#b0b0b0" font-size="12">Codex 逐字节第一、无重复</text>
+      <text x="12" y="68" fill="#8a8a8a" font-size="12">按 compat 名单裁重复段</text>
+    </g>
+
+    <!-- arrow middle -> right -->
+    <path d="M676 402 H694 M688 397 L694 402 L688 407" fill="none" stroke="#6a6a6a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- right: final system -->
+    <rect x="700" y="218" width="483" height="368" rx="10" fill="#1b1b1b" stroke="#333333" stroke-width="1.2"/>
+    <text x="720" y="248" fill="#f0f0f0" font-size="16" font-weight="600">最终 system · 逐字节稳定</text>
+    <text x="720" y="268" fill="#8a8a8a" font-size="12">主 agent 请求实测开头，24 个声明工具不变</text>
+
+    <g transform="translate(716, 284)">
+      <rect x="0" y="0" width="451" height="70" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="15" width="38" height="40" rx="8" fill="#1a1a1c" stroke="#333438"/>
+      <text x="31" y="42" text-anchor="middle" fill="#d0d0d0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">1</text>
+      <text x="62" y="24" fill="#f5f5f5" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">codex:system-prompt</text>
+      <g transform="translate(404, 10)"><rect width="32" height="19" rx="5" fill="#133122"/><text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">ok</text></g>
+      <text x="62" y="43" fill="#9a9a9a" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">templates/gpt-6.2-sol.md · 净化版 19,881 B</text>
+      <text x="62" y="60" fill="#d0d0d0" font-size="12">官方原文剔除宿主专有引用，第一段前缀恒定</text>
+    </g>
+    <g transform="translate(716, 362)">
+      <rect x="0" y="0" width="451" height="70" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="15" width="38" height="40" rx="8" fill="#1a1a1c" stroke="#333438"/>
+      <text x="31" y="42" text-anchor="middle" fill="#d0d0d0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">2</text>
+      <text x="62" y="24" fill="#f5f5f5" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">codex:environment-bridge</text>
+      <g transform="translate(404, 10)"><rect width="32" height="19" rx="5" fill="#133122"/><text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">ok</text></g>
+      <text x="62" y="43" fill="#9a9a9a" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">1,621 B · interpolate: false · 零工具名</text>
+      <text x="62" y="60" fill="#d0d0d0" font-size="12">紧贴 Codex 之后，只说明 DSH 真实环境</text>
+    </g>
+    <g transform="translate(716, 440)">
+      <rect x="0" y="0" width="451" height="70" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="15" width="38" height="40" rx="8" fill="#1a1a1c" stroke="#333438"/>
+      <text x="31" y="42" text-anchor="middle" fill="#d0d0d0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">3</text>
+      <text x="62" y="24" fill="#f5f5f5" font-size="14" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">tools:sdk · tools:hybrid · plan-mode</text>
+      <g transform="translate(404, 10)"><rect width="32" height="19" rx="5" fill="#133122"/><text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">ok</text></g>
+      <text x="62" y="43" fill="#9a9a9a" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">plan-mode:protocol · PTC / fl_bash / better-edit 段</text>
+      <text x="62" y="60" fill="#d0d0d0" font-size="12">只裁重复角色段，声明的工具与规则照常工作</text>
+    </g>
+    <g transform="translate(716, 518)">
+      <rect x="0" y="0" width="451" height="54" rx="8" fill="#222326" stroke="#333438"/>
+      <rect x="12" y="10" width="38" height="34" rx="8" fill="#1a1a1c" stroke="#333438"/>
+      <text x="31" y="33" text-anchor="middle" fill="#d0d0d0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">4</text>
+      <text x="62" y="24" fill="#f2f2f2" font-size="13" font-weight="600">其余已声明段与 retire 通知透传</text>
+      <text x="62" y="42" fill="#8a8a8a" font-size="12">工具 schema 与 user 上下文块始终由 DSH 提供</text>
+    </g>
+
+    <!-- footer -->
+    <rect x="60" y="606" width="1123" height="54" rx="10" fill="#1b1b1b" stroke="#333333" stroke-width="1.2"/>
+    <g transform="translate(80, 621)">
+      <rect x="0" y="0" width="32" height="19" rx="5" fill="#133122"/>
+      <text x="16" y="13.5" text-anchor="middle" fill="#5ce09b" font-size="11" font-weight="600">ok</text>
+    </g>
+    <text x="126" y="637" fill="#e0e0e0" font-size="14">单 complete 段 · 零重复注入 · 零禁词残留 · 稳态 systemUpdates() = 0 · 压缩后 Codex 前缀逐字节一致</text>
+  </g>
+</svg>

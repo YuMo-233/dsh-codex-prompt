@@ -408,7 +408,7 @@ test('bundle patch and package files whitelist are consistent and clean', () => 
 })
 
 test('compat preserves retire notices, empty retractions and systemUpdates consistency', async () => {
-  const { sp } = mount({ mode: 'compat' })
+  const { ctx, sp } = mount({ mode: 'compat' })
   sp.section({ name: 'deployment:persona-suffix', order: 0, text: 'OLD_RULES', interpolate: false })
   sp.section({ name: 'flash-presets:prefer-fl-bash', order: 10, text: '', interpolate: false })
   sp.section({ name: 'tools:sdk', order: 20, text: 'SDK', interpolate: false })
@@ -428,9 +428,8 @@ test('compat preserves retire notices, empty retractions and systemUpdates consi
       { name: 'deployment:persona-suffix', order: 30, text: 'earlier rules no longer apply', retire: true, complete: false },
     ],
   }
-  const enforced = plugin.installWaterfallFallback
-  assert.equal(typeof enforced, 'function')
-  assert.equal(retired.sections.at(-1).retire, true)
+  const waterfalled = await ctx.waterfall('system-prompt/assemble', retired, { modelSelection: deepseek })
+  assert.equal(waterfalled.sections.some(s => s.name === 'deployment:persona-suffix' && s.retire === true), true)
 })
 
 test('compat raises out-ranking section orders without collapsing relative order', async () => {
@@ -531,7 +530,7 @@ test('stripCodexHostRefs cuts only Codex-host blocks and stays byte-stable', () 
   assert.equal(stripped.bytes, Buffer.byteLength(stripped.text, 'utf8'))
   assert.equal(stripped.text.length < snapshot.length, true)
   assert.equal(stripped.text.startsWith('You are Codex, an agent based on GPT-6.'), true)
-  assert.equal(stripped.text.split('\n').length, 93)
+  assert.equal(stripped.text.split('\n').length, 97)
   for (const kept of [
     '## Intermediate commentary',
     'During ongoing work, aim to send a brief commentary update roughly every 60 seconds.',
@@ -553,7 +552,7 @@ test('stripCodexHostRefs cuts only Codex-host blocks and stays byte-stable', () 
   assert.equal(stripped.text.includes('\n\n\n'), false)
   assert.equal(plugin.stripCodexHostRefs(snapshot), stripped.text)
   assert.throws(() => plugin.stripCodexHostRefs(''), /non-empty string/)
-  assert.throws(() => plugin.stripCodexHostRefs('not the snapshot'), /out of range/)
+  assert.throws(() => plugin.stripCodexHostRefs('not the snapshot'), /expected exactly one/)
 })
 
 test('stripCodexRefs defaults on, is compat-only, HMR-switchable; bridge names no dead tools', async () => {
@@ -600,5 +599,159 @@ test('stripCodexRefs defaults on, is compat-only, HMR-switchable; bridge names n
   assert.equal((await hmrSp.assemble({ modelSelection: deepseek })).sections[0].text, snapshot)
   plugin.apply(hmrCtx, { mode: 'compat', default: true, compat: { stripCodexRefs: true } })
   assert.equal((await hmrSp.assemble({ modelSelection: deepseek })).sections[0].text, plugin.CODEX_STRIPPED_PROMPT.text)
-  assert.equal(ctx.logger.warnings.some(w => w.includes('stripCodexRefs')), false)
+  assert.equal(hmrCtx.logger.warnings.some(w => w.includes('stripCodexRefs')), false)
+})
+
+test('gpt-6+ templates are bundled, integrity-checked and uniformly stripped', () => {
+  assert.equal(Object.keys(plugin.MODEL_TEMPLATES).length, 8)
+  assert.equal(Object.keys(plugin.CODEX_TEMPLATES).length, 6)
+  assert.equal(plugin.DEFAULT_TEMPLATE_FILE, 'codex-system-prompt.md')
+  for (const [file, sha] of Object.entries(plugin.CODEX_TEMPLATE_SHA256)) {
+    const url = new URL(`../prompts/${file}`, import.meta.url)
+    assert.equal(createHash('sha256').update(readFileSync(url)).digest('hex'), sha, file)
+    const entry = plugin.CODEX_TEMPLATES[file]
+    assert.equal(entry.full.sha256, sha)
+    assert.equal(entry.full.text, readFileSync(url, 'utf8'))
+    assert.equal(entry.stripped.text, plugin.stripCodexHostRefs(entry.full.text), file)
+    assert.equal(entry.stripped.text.trim(), entry.stripped.text)
+    assert.equal(entry.stripped.bytes, Buffer.byteLength(entry.stripped.text, 'utf8'))
+    assert.equal(entry.stripped.sha256, createHash('sha256').update(entry.stripped.text, 'utf8').digest('hex'))
+    for (const bad of plugin.FORBIDDEN_SUBSTRINGS) {
+      assert.equal(entry.stripped.text.toLowerCase().includes(bad.toLowerCase()), false, `${file}: ${bad}`)
+    }
+  }
+  assert.equal(plugin.MODEL_TEMPLATES['gpt-6.2-sol'], plugin.MODEL_TEMPLATES['gpt-6.2-astra'])
+  assert.equal(plugin.MODEL_TEMPLATES['gpt-6-astra'], plugin.MODEL_TEMPLATES['gpt-6.1-terra'])
+})
+
+test('resolveCodexPrompt maps exact gpt-6+ slugs and falls back to gpt-6.3-astra', () => {
+  const full = model => plugin.resolveCodexPrompt({ provider: 'openai', model }, { stripped: false })
+  const stripped = model => plugin.resolveCodexPrompt({ provider: 'openai', model }, { stripped: true })
+  assert.equal(full('gpt-6.3-astra').slug, 'gpt-6.3-astra')
+  assert.equal(full('gpt-6.2-sol').text, full('gpt-6.2-astra').text)
+  assert.equal(full('gpt-6-astra').text, full('gpt-6.1-terra').text)
+  assert.notEqual(full('gpt-6.2-sol').text, full('gpt-6.3-astra').text)
+  assert.equal(full('openai/gpt-6-luna').slug, 'gpt-6-luna')
+  assert.equal(full('GPT-6.1-SOL').slug, 'gpt-6.1-sol')
+  assert.equal(full('gpt-5.6-sol').slug, null)
+  assert.equal(full('gpt-5.6-sol').text, plugin.CODEX_PROMPT.text)
+  assert.equal(stripped('gpt-6.2-sol').text, plugin.CODEX_TEMPLATES['templates/gpt-6.2-sol.md'].stripped.text)
+  assert.equal(stripped('gpt-5.5').text, plugin.CODEX_STRIPPED_PROMPT.text)
+  assert.equal(plugin.ALL_CODEX_TEXTS.includes(full('gpt-6-sol').text), true)
+})
+
+test('assembly selects the model-specific template dynamically in compat and override', async () => {
+  const compat = mount({ mode: 'compat', bridge: false, compat: { stripCodexRefs: true } })
+  const bySlug = {}
+  for (const slug of Object.keys(plugin.MODEL_TEMPLATES)) {
+    const a = await compat.sp.assemble({ modelSelection: { provider: 'openai', model: slug } })
+    bySlug[slug] = a.sections.find(s => s.name === plugin.OUR_SECTION_NAME)?.text
+    const expected = plugin.stripCodexHostRefs(
+      readFileSync(new URL(`../prompts/${plugin.MODEL_TEMPLATES[slug]}`, import.meta.url), 'utf8'),
+    )
+    assert.equal(bySlug[slug], expected)
+  }
+  assert.equal(bySlug['gpt-6.2-sol'], bySlug['gpt-6.2-astra'])
+  assert.notEqual(bySlug['gpt-6.2-sol'], bySlug['gpt-6.3-astra'])
+  const fallback = await compat.sp.assemble({ modelSelection: { provider: 'openai', model: 'gpt-5.6-sol' } })
+  assert.equal(fallback.sections[0].text, plugin.CODEX_STRIPPED_PROMPT.text)
+
+  const override = mount({ mode: 'override', bridge: false })
+  const o1 = await override.sp.assemble({ modelSelection: { provider: 'openai', model: 'gpt-6.2-sol' } })
+  assert.equal(o1.sections[0].text, plugin.CODEX_TEMPLATES['templates/gpt-6.2-sol.md'].full.text)
+  const o2 = await override.sp.assemble({ modelSelection: { provider: 'openai', model: 'gpt-6-luna' } })
+  assert.equal(o2.sections[0].text, plugin.CODEX_TEMPLATES['templates/gpt-6-luna.md'].full.text)
+  const o3 = await override.sp.assemble({ modelSelection: { provider: 'openai', model: 'gpt-6.3-astra' } })
+  assert.equal(o3.sections[0].text, snapshot)
+})
+
+test('resolveModelContext falls back to live scope when modelSelection has no model', () => {
+  const ctx = { scope: { model: { current: () => ({ provider: 'openai', model: 'gpt-6.2-sol' }) } } }
+  assert.deepEqual(plugin.resolveModelContext({ ...ctx, modelSelection: {} }), {
+    model: 'gpt-6.2-sol', provider: 'openai',
+  })
+  assert.deepEqual(plugin.resolveModelContext({ ...ctx, modelSelection: { provider: 'deepseek' } }), {
+    model: 'gpt-6.2-sol', provider: 'openai',
+  })
+  assert.deepEqual(plugin.resolveModelContext({ ...ctx, modelSelection: deepseek }), deepseek)
+})
+
+function surfaceFixture(blocks, committed = []) {
+  const events = new Map([[1, { data: { message: { content: blocks.map(text => ({ type: 'text', text })) } } }]])
+  const session = {
+    surface: { systemNodes: [{ seq: 1, isEmpty: false }], nodes: [1] },
+    eventAt: seq => events.get(seq),
+  }
+  return { session, committed, context: { session, modelSelection: deepseek } }
+}
+
+function withAdmission(ctx, committed) {
+  ctx.systemPrompt.admission = { stateOf: () => ({ sections: committed, needsRebuild: false }) }
+}
+
+test('systemUpdates checks Codex and bridge by text block, tolerating a leading notice', async () => {
+  const { ctx, sp } = mount({ mode: 'compat', bridge: true, compat: { stripCodexRefs: false } })
+  const notice = 'Supersession notice: earlier instructions no longer apply.'
+  const clean = surfaceFixture([notice, snapshot, plugin.BRIDGE_TEXT, 'tool:read rules'])
+  withAdmission(ctx, clean.committed)
+  const cleanAssembly = await sp.assemble(clean.context)
+  assert.equal(cleanAssembly.systemUpdates().every(u => u.kind === 'active'), true)
+
+  const misplaced = surfaceFixture([notice, snapshot, 'tool:read rules', plugin.BRIDGE_TEXT])
+  withAdmission(ctx, misplaced.committed)
+  const misplacedAssembly = await sp.assemble(misplaced.context)
+  assert.equal(misplacedAssembly.systemUpdates().some(
+    u => u.intent?.surfaceOp?.op === 'replace' && u.message?.source?.reset === true,
+  ), true)
+})
+
+test('systemUpdates uses assembly-time options across HMR config flips', async () => {
+  const { ctx, sp } = mount({ mode: 'compat', bridge: false, compat: { stripCodexRefs: false } })
+  const fixture = surfaceFixture([snapshot, 'tool:read rules'])
+  withAdmission(ctx, fixture.committed)
+  const assembly = await sp.assemble(fixture.context)
+  plugin.apply(ctx, { mode: 'compat', bridge: true, compat: { stripCodexRefs: false } })
+  assert.equal(assembly.systemUpdates().every(u => u.kind === 'active'), true)
+})
+
+test('demotedComplete is stored per assembly token, not per context', async () => {
+  const { sp } = mount({ mode: 'compat' })
+  const state = sp[Symbol.for('dsh-codex-prompt.guard')]
+  const dispose = sp.section({
+    name: 'rival:per-token', order: 0, text: 'RIVAL_COMPLETE', interpolate: false, complete: true,
+  })
+  const shared = { modelSelection: deepseek }
+  const seen = []
+  const originalSet = state.demotedComplete.set.bind(state.demotedComplete)
+  state.demotedComplete.set = (key, value) => {
+    seen.push(key)
+    return originalSet(key, value)
+  }
+  await Promise.all([sp.assemble(shared), sp.assemble(shared)])
+  state.demotedComplete.set = originalSet
+  assert.equal(seen.length, 2)
+  assert.equal(new Set(seen).size, 2)
+  assert.equal(seen.every(key => typeof key === 'symbol'), true)
+  assert.equal(seen.every(key => state.demotedComplete.get(key)?.has('rival:per-token')), true)
+  assert.equal(state.demotedComplete.has(shared), false)
+  dispose()
+})
+
+test('bare model rules strip a provider prefix embedded in model', () => {
+  const rules = plugin.normalizeConfig({ models: { 'gpt-6.2-sol': false } })
+  assert.equal(plugin.isEnabledForModel(rules, { provider: 'openai', model: 'openai/gpt-6.2-sol' }), false)
+  assert.equal(plugin.isEnabledForModel(rules, { provider: 'openai', model: 'gpt-6.2-sol' }), false)
+  assert.equal(plugin.isEnabledForModel(rules, { provider: 'openai', model: 'gpt-6.3-astra' }), true)
+  const providerRule = plugin.normalizeConfig({ models: { 'openai/gpt-*': true } })
+  assert.equal(plugin.isEnabledForModel(providerRule, { provider: 'openai', model: 'openai/gpt-6.2-sol' }), true)
+})
+
+test('stripping neutralises functions.exec while keeping parallel discipline; bridge scopes PTC', () => {
+  const stripped = plugin.CODEX_TEMPLATES['templates/gpt-6.2-sol.md'].stripped.text
+  assert.equal(stripped.includes('functions.exec'), false)
+  assert.equal(stripped.includes('parallelize independent tool calls'), true)
+  assert.equal(stripped.includes('in one call to the declared shell tool'), true)
+  assert.equal(Buffer.byteLength(plugin.BRIDGE_TEXT, 'utf8'), 1621)
+  assert.equal(plugin.BRIDGE_TEXT.includes('pure PTC mode'), true)
+  assert.equal(plugin.BRIDGE_TEXT.includes('in hybrid modes use the declared top-level entry'), true)
 })
