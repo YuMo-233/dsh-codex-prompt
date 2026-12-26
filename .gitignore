@@ -1,0 +1,6 @@
+node_modules/
+*.tgz
+*.log
+
+# 本地临时产物
+*.tmp

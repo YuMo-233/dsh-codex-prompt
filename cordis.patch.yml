@@ -1,0 +1,23 @@
+# Bundle layer: insert the plugin row into the DSH profile composition.
+# Users override this row by id in their profile's cordis.patch.yml.
+# A patch replaces the whole `config` object (missing keys get schema defaults;
+# `models` and `compat.drop` lists themselves are NOT deep-merged).
+- insert:
+    - id: codex-system-prompt
+      name: dsh-codex-prompt
+      config:
+        mode: compat
+        enabled: true
+        default: false
+        autoGpt: true
+        unknownModel: false
+        bridge: true
+        models: {}
+        compat:
+          drop:
+            - harness:identity
+            - deployment:persona-prefix
+            - deployment:persona-suffix
+          keep: []
+          dropToolDiscipline: false
+          stripCodexRefs: true
