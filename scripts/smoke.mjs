@@ -8,9 +8,12 @@
  * really installs against a host-shaped SystemPrompt service.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
-const ROOT = join(new URL('..', import.meta.url).pathname.replace(/^\//, ''))
+// fileURLToPath, not URL.pathname: on POSIX the latter keeps a leading slash that
+// join() then treats as a relative path, which broke the smoke run on CI (Linux).
+const ROOT = join(fileURLToPath(new URL('..', import.meta.url)))
 let failures = 0
 
 function check(name, ok, detail = '') {
