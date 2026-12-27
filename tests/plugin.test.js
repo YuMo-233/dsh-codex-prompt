@@ -817,7 +817,7 @@ test('loadCodexPrompt accepts a file: URL string', () => {
 
 test('section order constants stay shared between guard and bridge', async () => {
   const order = await import('../lib/order.js')
-  const guard = await import('../lib/guard.js')
+  const guard = await import('../lib/guard/index.js')
   const bridge = await import('../lib/bridge.js')
   assert.equal(guard.OUR_SECTION_ORDER, order.OUR_SECTION_ORDER)
   assert.equal(bridge.BRIDGE_SECTION_DEFINITION.order, order.BRIDGE_ORDER)

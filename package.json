@@ -1,6 +1,6 @@
 {
   "name": "dsh-codex-prompt",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Inject the latest Codex system prompt into DeepSeek Harness at the highest priority, with per-model switches and auto-enabled GPT models.",
   "license": "MIT",
   "author": "dsh-codex-prompt contributors",
@@ -47,7 +47,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check lib/index.js && node --check lib/config.js && node --check lib/order.js && node --check lib/prompt.js && node --check lib/strip.js && node --check lib/guard.js && node --check lib/bridge.js"
+    "check": "node --check lib/index.js && node --check lib/config.js && node --check lib/order.js && node --check lib/prompt.js && node --check lib/strip.js && node --check lib/bridge.js && node --check lib/guard/host.js && node --check lib/guard/normalize.js && node --check lib/guard/enforce.js && node --check lib/guard/messages.js && node --check lib/guard/system-updates.js && node --check lib/guard/index.js",
+    "smoke": "node scripts/smoke.mjs",
+    "test:e2e": "node scripts/e2e-real-dsh.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.20.1"

@@ -168,14 +168,24 @@ dsh-codex-prompt/
 │   ├── prompt.js           # 加载 6 份 Codex 模板、精确 slug 映射与 SHA-256 校验
 │   ├── strip.js            # 通用语义锚点净化，生成静态净化版文本
 │   ├── bridge.js           # 静态 DSH 环境映射（零工具名）
-│   └── guard.js            # L1/L2/L3 优先级、去重、裁剪与恢复
+│   └── guard/              # L1/L2/L3 优先级、去重、裁剪与恢复（按职责拆成 6 个模块）
+│       ├── host.js         # 宿主服务与段访问（叶子模块，不被兄弟模块依赖）
+│       ├── normalize.js    # 注册项归一化、drop 集合构建
+│       ├── enforce.js      # waterfall 之后的段序、唯一性与裁剪
+│       ├── messages.js     # 系统消息构造与模板插值
+│       ├── system-updates.js # systemUpdates 包装与重试路径
+│       └── index.js        # 状态机与安装入口，对外导出面保持不变
 ├── prompts/
 │   ├── codex-system-prompt.md  # gpt-6.3-astra 完整原文快照（18,161 字节）
 │   ├── templates/              # 其余 5 份 gpt-6+ 官方模板
 │   └── PROVENANCE.md           # 来源、哈希、更新步骤
 ├── tests/
 │   ├── plugin.test.js      # 46 项离线单测
+│   ├── guard-split.test.js # 拆分回归：模块独立可导入、对外导出面不漂移
 │   └── fake-dsh.js         # 测试用最小 DSH 宿主
+├── scripts/
+│   ├── smoke.mjs           # 冒烟：打包完整性、快照哈希、guard 真装得上（无需 DSH）
+│   └── e2e-real-dsh.mjs    # 端到端：从 app.asar 取真实 DSH SystemPrompt 跑场景矩阵
 ├── assets/
 │   └── how-it-works.svg    # 工作原理示例图
 ├── cordis.patch.yml        # dsh.bundle.patch：把插件行插入 profile
@@ -224,8 +234,10 @@ dsh-codex-prompt/
 ## 开发
 
 ```sh
-npm test        # 46 项离线单元测试
-npm run check   # 语法检查（lib/ 下全部模块）
+npm test          # 56 项离线单元测试
+npm run check     # 语法检查（lib/ 下全部模块）
+npm run smoke     # 冒烟检查（无需安装 DSH）
+npm run test:e2e  # 端到端（需要本机 app.asar，缺失时自动跳过）
 ```
 
 真实 DSH 上可再跑：

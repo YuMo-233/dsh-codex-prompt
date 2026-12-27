@@ -2,6 +2,17 @@
 
 本项目遵循语义化版本；`0.x` 阶段的破坏性变更会在条目里显式标注。
 
+## 1.2.0 — 2026-12-27
+
+结构重构与测试补齐。注入文本、模板哈希与 `bridge` 字节数全部不变。
+
+- 拆分 `lib/guard.js`（816 行）为 `lib/guard/` 下 6 个按职责划分的模块：`host.js`（宿主服务与段访问，叶子模块）、`normalize.js`（注册项归一化）、`enforce.js`（段序与裁剪）、`messages.js`（消息构造与插值）、`system-updates.js`（重试路径）、`index.js`（状态机与安装入口）。最大模块从 816 行降到 291 行。
+- 对外导出面保持原样：`index.js` 以 `export ... from` 形式转发 `OUR_SECTION_ORDER`、`MODE_COMPAT`、`MODE_OVERRIDE`、`OUR_SECTION_NAME`、`resolveModelContext`，`lib/index.js` 与测试的导入路径同步更新，公共 API 无破坏性变更。
+- 新增 `tests/guard-split.test.js`：断言各模块可独立导入、`host.js` 保持叶子（无环）、对外导出面不漂移、单体文件已移除。
+- 新增 `scripts/smoke.mjs`（`npm run smoke`）：校验 `files` 声明的每个路径都真实存在、钉住的模板 SHA-256 仍与磁盘一致、净化版仍为 97 行、`BRIDGE_TEXT` 仍为 1621 字节、guard 在模拟宿主上真能装并把 Codex 段顶到第一位、每个 lib 模块可单独 import。无需安装 DSH，CI 直接跑。
+- 新增 `scripts/e2e-real-dsh.mjs`（`npm run test:e2e`）：从本机 `app.asar` 解出真实 `@deepseek-ai/dsh-system-prompt` 与 `cordis`，在进程内挂载真实 `SystemPrompt` 服务后跑 11 项场景矩阵；缺 `app.asar` 时自动跳过并以 0 退出，因此可在 CI 安全保留。
+- `npm run check` 覆盖 `lib/guard/*.js`；CI 增加 `npm run smoke` 步骤。
+
 ## 1.1.1 — 2026-12-27
 
 仅文档与打包元数据，注入文本与代码行为不变。
