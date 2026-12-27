@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import * as plugin from '../lib/index.js'
 import { loadCodexPrompt } from '../lib/prompt.js'
@@ -754,4 +756,92 @@ test('stripping neutralises functions.exec while keeping parallel discipline; br
   assert.equal(Buffer.byteLength(plugin.BRIDGE_TEXT, 'utf8'), 1621)
   assert.equal(plugin.BRIDGE_TEXT.includes('pure PTC mode'), true)
   assert.equal(plugin.BRIDGE_TEXT.includes('in hybrid modes use the declared top-level entry'), true)
+})
+test('glob matcher handles pathological patterns linearly', () => {
+  const evil = 'a'.repeat(20) + 'z'.repeat(20)
+  for (const pattern of ['*'.repeat(30), 'a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b', 'gpt-*-*-*-*-*-*-*-*-*-*-*']) {
+    const start = performance.now()
+    const hit = plugin.matchModelPattern(pattern, { model: evil })
+    const miss = plugin.matchModelPattern(pattern, { model: evil.replace(/a/g, 'c') })
+    assert.ok(performance.now() - start < 250, `glob pattern ${pattern} took too long`)
+    assert.equal(typeof hit, 'boolean')
+    assert.equal(typeof miss, 'boolean')
+  }
+})
+
+test('autoGpt uses token boundaries, not substring matching', () => {
+  const rules = plugin.normalizeConfig({})
+  const enabled = [
+    'gpt', 'gpt-6.3-astra', 'gpt-oss-20b', 'gpt4o', 'gpt_x', 'gpt-5.2', 'GPT-4o',
+  ]
+  const disabled = [
+    'notgpt-9', 'gptx', 'chatgpt-4o', 'agpt-1', 'my-gpt-4o', 'deepseek-chat',
+  ]
+  for (const model of enabled) {
+    assert.equal(plugin.isEnabledForModel(rules, { provider: 'openai', model }), true, `expected ${model} to auto-enable`)
+  }
+  for (const model of disabled) {
+    assert.equal(plugin.isEnabledForModel(rules, { provider: 'openai', model }), false, `expected ${model} to stay off`)
+  }
+})
+
+test('loadCodexPrompt reports CRLF checkout as a fixable integrity failure', () => {
+  const path = new URL('../prompts/codex-system-prompt.md', import.meta.url)
+  const lf = readFileSync(path).toString('utf8')
+  const crlf = lf.replace(/\n/g, '\r\n')
+  const bom = '\ufeff' + lf
+  const padded = '  ' + lf + '  '
+  const expected = plugin.CODEX_PROMPT.sha256
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-codex-prompt-'))
+  try {
+    const cases = [['crlf.md', crlf, /CRLF/], ['bom.md', bom, /BOM/], ['padded.md', padded, /whitespace/]]
+    for (const [name, text, hint] of cases) {
+      const file = join(dir, name)
+      writeFileSync(file, text, 'utf8')
+      assert.throws(() => loadCodexPrompt(file, expected), (error) => {
+        assert.match(error.message, /integrity check failed/)
+        assert.match(error.message, hint)
+        return true
+      })
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('loadCodexPrompt accepts a file: URL string', () => {
+  const url = new URL('../prompts/codex-system-prompt.md', import.meta.url).href
+  const prompt = loadCodexPrompt(url, plugin.CODEX_PROMPT.sha256)
+  assert.equal(prompt.sha256, plugin.CODEX_PROMPT.sha256)
+})
+
+test('section order constants stay shared between guard and bridge', async () => {
+  const order = await import('../lib/order.js')
+  const guard = await import('../lib/guard.js')
+  const bridge = await import('../lib/bridge.js')
+  assert.equal(guard.OUR_SECTION_ORDER, order.OUR_SECTION_ORDER)
+  assert.equal(bridge.BRIDGE_SECTION_DEFINITION.order, order.BRIDGE_ORDER)
+  assert.equal(order.BRIDGE_ORDER, order.OUR_SECTION_ORDER + 1)
+  assert.equal(order.RETIRE_ORDER, order.OUR_SECTION_ORDER + 2)
+})
+
+test('config schema defaults are derived from DEFAULT_COMPAT_DROP', () => {
+  assert.equal(plugin.DEFAULT_COMPAT_DROP.length, 3)
+  assert.throws(() => { plugin.DEFAULT_COMPAT_DROP.push('x') }, 'source default list is frozen')
+  const normalized = plugin.normalizeConfig({ mode: 'compat' })
+  assert.deepEqual(normalized.compat.drop, plugin.DEFAULT_COMPAT_DROP)
+  assert.throws(() => { normalized.compat.drop.push('harness:injected-context') })
+  const custom = plugin.normalizeConfig({ mode: 'compat', compat: { drop: ['harness:identity'] } })
+  assert.deepEqual(custom.compat.drop, ['harness:identity'])
+})
+
+test('schema rejects the same section names normalizeConfig rejects', () => {
+  const bad = [' ', '', 'a b', 'a\tb', 'a\nb', ' a']
+  for (const name of bad) {
+    const check = plugin.Config['~standard'].validate({ compat: { drop: [name] } })
+    assert.ok(!check.value, `schema should reject ${JSON.stringify(name)}`)
+    assert.throws(() => plugin.normalizeConfig({ compat: { drop: [name] } }))
+  }
+  const good = plugin.Config['~standard'].validate({ compat: { drop: ['harness:identity', 'a-b.c_d'] } })
+  assert.ok(good.value, 'schema should accept valid section names')
 })

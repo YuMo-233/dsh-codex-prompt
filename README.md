@@ -8,7 +8,7 @@
 
 在 DSH 里，各种预设插件各自往 system 提示词里塞角色、纪律和工具规则。你想用 Codex 的系统提示词，就得跟别的插件抢第一段、防重复，还要担心上下文压缩后前缀缓存失效。
 dsh-codex-prompt 给这件事另一种做法：把 `openai/codex` 最新系统提示词冻结，剔除宿主专有引用后以最高优先级注入为第一段，可按模型开关。
-**默认净化版逐字节稳定、永不重复、压缩后前缀仍一致；关掉净化可还原 18,161 字节完整原文。装完即用：名字含 gpt 的模型自动启用，去重、净化与环境映射默认开，非 GPT 模型默认不注入。**
+**默认净化版逐字节稳定、永不重复、压缩后前缀仍一致；关掉净化可还原 18,161 字节完整原文。装完即用：以 `gpt` 开头的模型自动启用，去重、净化与环境映射默认开，非 GPT 模型默认不注入。**
 
 ![工作原理示例图](assets/how-it-works.svg)
 
@@ -23,14 +23,14 @@ You are Codex, an agent based on GPT-6. You and the user share a workspace, ...
 
 ## 安装
 
-已经装过 `@deepseek-ai/dsh` CLI 的话，把 `npx @deepseek-ai/dsh` 换成 `dsh` 即可。
+需要 DSH `>=0.3.0`（`engines.dsh` 的下限）。已经装过 `@deepseek-ai/dsh` CLI 的话，把 `npx -y @deepseek-ai/dsh@latest` 换成 `dsh` 即可。
 
 ```sh
-# 从本地目录装（已 clone / 已解压）
-npx @deepseek-ai/dsh plugin --profile web add /path/to/dsh-codex-prompt
+# 从本地目录装（已 clone / 已解压）；把路径换成你本机的真实目录
+npx -y @deepseek-ai/dsh@latest plugin --profile web add /path/to/dsh-codex-prompt
 ```
 
-桌面版用户在插件管理界面里安装，或把 `web` 换成 `desktop`。
+桌面版用户在插件管理界面里安装。`--profile` 要写你实际在用的 profile 名：CLI 随附的模板是 `acp` / `web` / `headless` 等，没有随附 `desktop`——只有你的桌面端确实建过名为 `desktop` 的 profile 时才写它。
 
 <details>
 <summary>只有源码包，想打成 tarball 再装？</summary>
@@ -38,10 +38,10 @@ npx @deepseek-ai/dsh plugin --profile web add /path/to/dsh-codex-prompt
 ```sh
 cd dsh-codex-prompt
 npm pack
-npx @deepseek-ai/dsh plugin --profile web add ./dsh-codex-prompt-1.0.0.tgz
+npx -y @deepseek-ai/dsh@latest plugin --profile web add ./dsh-codex-prompt-1.1.0.tgz
 ```
 
-包内只带运行所需文件（`lib/`、`prompts/`、`assets/`、`cordis.patch.yml`、README、LICENSE）。
+包内带运行所需文件（`lib/`、`prompts/`、`cordis.patch.yml`），以及来源溯源 `prompts/PROVENANCE.md`、README 用的 `assets/` 配图和文档；不含 `tests/`（测试在仓库里跑）。
 
 </details>
 
@@ -53,7 +53,7 @@ cd dsh-codex-prompt
 npx @deepseek-ai/dsh plugin --profile web add .
 ```
 
-无构建步骤，改代码重启 DSH 即生效。手改 profile 的 `package.json` 和 `cordis.patch.yml` 是多余且有害的——插件包自带 `dsh.bundle.patch`，装完由 profile 自动登记。
+无构建步骤，改代码重启 DSH 即生效。装插件不需要手改 profile 的 `package.json`：安装会把包名登记进 `dsh.profile.bundles`，`id: codex-system-prompt` 行由包自带的 `dsh.bundle.patch` 在配置合成时插入（`--dump-config` 可见）。只有**覆写配置**时才改 profile 的 `cordis.patch.yml`，见下文。
 
 </details>
 
@@ -61,7 +61,7 @@ npx @deepseek-ai/dsh plugin --profile web add .
 
 ## 60 秒跑通
 
-包本身零配置就能工作：安装后，模型名含 `gpt` 的模型自动注入（`autoGpt: true`，大小写不敏感），DeepSeek 等其他模型默认不注入；`compat` 去重、`stripCodexRefs` 引用净化与 `bridge` 默认开，无需写任何配置。
+包本身零配置就能工作：安装后，模型名以 `gpt` 开头（`gpt`、`gpt-6.3-astra`、`gpt-oss-20b` 等，大小写不敏感）的模型自动注入（`autoGpt: true`），`chatgpt-4o`、`notgpt-9` 这类只是包含 gpt 子串的名字不算；DeepSeek 等其他模型默认不注入；`compat` 去重、`stripCodexRefs` 引用净化与 `bridge` 默认开，无需写任何配置。
 
 想手动开关某些模型，或者给纯 PTC 场景去噪，在 profile 的 `cordis.patch.yml` 里覆写 `config`（patch 替换整个 `config`；缺省键取默认值，`models` 与 `compat.drop` 列表不会深合并）：
 
@@ -69,7 +69,7 @@ npx @deepseek-ai/dsh plugin --profile web add .
 - id: codex-system-prompt
   config:
     mode: compat
-    autoGpt: true             # 默认开：模型名含 gpt 自动启用
+    autoGpt: true             # 默认开：模型名以 gpt 开头自动启用
     default: false
     models:
       "deepseek-*": true      # 手动为非 GPT 模型开启
@@ -88,7 +88,7 @@ npx @deepseek-ai/dsh plugin --profile web add .
 | 按模型分模板 | 只覆盖官方 `gpt-6+`，其余统一回退 | 内置 6 份官方模板、精确匹配 8 个 slug，provider/model 优先；同一模型前缀逐字节恒定，切模型才换模板 |
 | 最高优先级 | 压过竞争插件而不报错 | 归一化对方 `complete` 段（含冻结定义）、同名 shadow、前缀抢占段与后置瀑布监听，不触发 `multiple complete prompt sections` |
 | 双模式 | 默认兼容，也可切覆盖 | `compat`：Codex 第一，只裁别人的重复角色/纪律段；`override`：用原生 `complete: true` 只发 Codex 单段 |
-| 模型级开关 | 按模型启用 / 禁用 | 默认自动启用名字含 gpt 的模型（`autoGpt: true`）；`models` 有序 glob 规则优先于它，非 GPT 模型默认不注入 |
+| 模型级开关 | 按模型启用 / 禁用 | 默认自动启用名字以 `gpt` 开头的模型（`autoGpt: true`）；`models` 有序 glob 规则优先于它，非 GPT 模型默认不注入 |
 | 前缀稳定 | 压缩后前缀不丢 | 稳态 `systemUpdates()` 为 0；compaction 重建后 `system` 与压缩前逐字节一致 |
 | PTC 去噪 | 默认消除宿主死引用噪声 | `stripCodexRefs: true`（默认）剔除 Codex 原文中的宿主专有块；`bridge` 段完全不点名工具 |
 
@@ -125,7 +125,7 @@ npx @deepseek-ai/dsh plugin --profile web add .
     mode: compat              # compat（默认，精简兼容）| override（仅 Codex 单段覆盖）
     enabled: true             # 总开关；false 时完全旁路
     default: false            # models 与 autoGpt 都未命中时的默认值；设 true 则所有模型都注入
-    autoGpt: true             # 自动启用模型名含 gpt 的模型（大小写不敏感）；默认开
+    autoGpt: true             # 自动启用模型名以 gpt 开头的模型（大小写不敏感）；默认开
     unknownModel: false       # 无法解析模型时的值
     bridge: true              # 仅 compat：Codex 后追加静态 DSH 环境映射（不点名工具）
     models:                   # 有序规则；先匹配 provider/model，再匹配 model
@@ -144,9 +144,10 @@ npx @deepseek-ai/dsh plugin --profile web add .
 
 规则要点：
 
-- 匹配顺序：先看 `models` 规则（provider/model 全表优先于纯 `model` 全表；同轮按书写顺序先命中生效），再看 `autoGpt`（模型名含 `gpt`，大小写不敏感），最后回退 `default`（默认 `false`）。
+- 匹配顺序：先看 `models` 规则（provider/model 全表优先于纯 `model` 全表；同轮按书写顺序先命中生效），再看 `autoGpt`（模型名以 `gpt` 开头后接 `-` / `.` / `_` / 数字或结束，大小写不敏感），最后回退 `default`（默认 `false`）。
 - glob 大小写不敏感：`*` 任意串、`?` 单字符，其他正则元字符按字面量匹配。
 - 显式 `models` 规则优先于 `autoGpt`：`"gpt-6.3-astra": false` 可单独关闭某个 GPT；`autoGpt: false` 关闭自动识别；`default: true` 可让所有模型都注入。
+- `autoGpt` 只认 `gpt` 家族前缀（`gpt`、`gpt-6.3-astra`、`gpt-oss-20b`），不认 `chatgpt-4o` / `notgpt-9` / `gptx` 这类仅包含子串的名字。
 - 模型来源为 `context.modelSelection`（agent 每步注入的最新选择），缺失时回退 `context.agent?.model?.current?.()`；完全解析不到时用 `unknownModel`（默认 `false`）。
 - 非法配置在加载期抛错，不会半启用；配置变更走 Cordis HMR。
 
@@ -162,7 +163,8 @@ npx @deepseek-ai/dsh plugin --profile web add .
 dsh-codex-prompt/
 ├── lib/
 │   ├── index.js            # 插件入口：注册 section、校验配置、挂 guard
-│   ├── config.js           # 配置归一化与严格校验
+│   ├── config.js           # 配置归一化与严格校验（含 glob 匹配、autoGpt 判定）
+│   ├── order.js            # 共享的段排序常量（Codex / bridge / 退役段）
 │   ├── prompt.js           # 加载 6 份 Codex 模板、精确 slug 映射与 SHA-256 校验
 │   ├── strip.js            # 通用语义锚点净化，生成静态净化版文本
 │   ├── bridge.js           # 静态 DSH 环境映射（零工具名）
@@ -172,11 +174,13 @@ dsh-codex-prompt/
 │   ├── templates/              # 其余 5 份 gpt-6+ 官方模板
 │   └── PROVENANCE.md           # 来源、哈希、更新步骤
 ├── tests/
-│   ├── plugin.test.js      # 39 项离线单测
+│   ├── plugin.test.js      # 46 项离线单测
 │   └── fake-dsh.js         # 测试用最小 DSH 宿主
 ├── assets/
 │   └── how-it-works.svg    # 工作原理示例图
 ├── cordis.patch.yml        # dsh.bundle.patch：把插件行插入 profile
+├── CHANGELOG.md            # 版本变更记录
+├── CONTEXT.md              # 术语表与净化/桥接决策
 ├── README.md
 └── LICENSE
 ```
@@ -190,7 +194,7 @@ dsh-codex-prompt/
 
 ## DSH 版本兼容与边界
 
-`package.json` 声明 `engines.dsh: >=0.3.0-0 <0.5.0-0`，并在 **0.3.0-rc.4** 上实测通过（Linux + Node 24，含 `dsh-flash-presets` 的 `fl_bash` 预设）。
+`package.json` 声明 `engines.dsh: >=0.3.0-0 <0.4.0-0`，并在 **0.3.0-rc.4** 上实测通过（Linux + Node 24，含 `dsh-flash-presets` 的 `fl_bash` 预设）。0.4 预发布尚未实测，因此没有放开上限。
 
 - **工具 schema 不由本插件提供**：DSH 每次请求单独下发 `tools` 字段，工具 schema 始终是 DSH 的。默认开启 `stripCodexRefs` 时，通道、`functions.*`、skills/plugins 章节、`ImageGen` 等宿主专有块直接从快照中去除；设 `stripCodexRefs: false` 保留完整原文，此时这些文字仍在，由 `bridge` 提示忽略未声明引用。
 - **`stripCodexRefs` 是静态净化（默认开启）**：整节删 `# Using skills`、`# Plugins and Apps`，整段删双通道段与 `functions.*` 段，句级删通道机制句与 `ImageGen` 句，`functions.exec` 中性替换为声明的 shell 工具以保留并行纪律，不放宽任何工具行为；净化结果为 11,982 字节 / 97 行，关闭后恢复完整 18,161 字节快照。
@@ -212,13 +216,14 @@ dsh-codex-prompt/
 | 依旧出现 `multiple complete prompt sections` | 本插件被 `enabled: false` 或模型开关禁用，或对方冻结了 `registration` 对象；禁用冲突插件，或打开对应模型开关 |
 | `run_code` 的 PTC 说明缺失 | 在 `compat.drop` 中误删了 `tools:sdk` / `tools:hybrid`；把它们加入 `compat.keep` |
 | 提示词仍然偏长 | 在 `compat.drop` 追加其他重复段名、设 `dropToolDiscipline: true`、`bridge: false`，或切 `mode: override` |
+| 启动报 `integrity check failed` 且提示 CRLF | 提示词快照被换行符污染（Windows 检出）；错误信息会直接点明 BOM / CR 字节数 / 首尾空白，按它提示修复后重跑 |
 | 想要完整 Codex 原文 | 设 `compat.stripCodexRefs: false`（默认 `true` 注入 11,982 字节净化版） |
 | 配置改完看不出效果 | Cordis 配置校验失败只打 stderr（`did not activate`）并以 exit 0 继续；先看 stderr 是否有 `ValidationError`，再用 `--dump-config-schema` 确认本插件 entry 为 `status: "schema"` |
 
 ## 开发
 
 ```sh
-npm test        # 39 项离线单元测试
+npm test        # 46 项离线单元测试
 npm run check   # 语法检查（lib/ 下全部模块）
 ```
 
