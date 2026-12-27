@@ -1,6 +1,6 @@
 {
   "name": "dsh-codex-prompt",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Inject the latest Codex system prompt into DeepSeek Harness at the highest priority, with per-model switches and auto-enabled GPT models.",
   "license": "MIT",
   "author": "dsh-codex-prompt contributors",
@@ -13,6 +13,7 @@
   "files": [
     "lib/",
     "prompts/",
+    "docs/",
     "cordis.patch.yml",
     "assets/",
     "README.md",

@@ -191,6 +191,7 @@ dsh-codex-prompt/
 |---|---|
 | [prompts/PROVENANCE.md](prompts/PROVENANCE.md) | Codex 快照来源、SHA-256、更新步骤 |
 | [CONTEXT.md](CONTEXT.md) | 术语表与 `stripCodexRefs` / `bridge` 决策 |
+| [docs/debug_md/e2e.md](docs/debug_md/e2e.md) | 端到端调试地图：如何用真实 DSH 实现验证 L2 装配 |
 
 ## DSH 版本兼容与边界
 
